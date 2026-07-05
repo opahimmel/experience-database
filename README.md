@@ -28,11 +28,33 @@ sees the marker and knows: there's an entry for this.
 Without an instruction that tells the agent *that* the database exists and *when*
 to consult it, layers 1+2 are dead infrastructure. The protocol belongs in both
 the global and the project `CLAUDE.md` — see
-[`CLAUDE_global_template.md`](CLAUDE_global_template.md).
+[`CLAUDE_file_template.md`](CLAUDE_file_template.md).
+
+Keep CLAUDE.md itself lean — it's an initial orientation, not a knowledge store.
+The accumulated knowledge lives in the XP database; CLAUDE.md's job is precise
+per-session onboarding: this is the project, these are the principles, and
+here's where to find what's already known.
 
 No layer replaces the other. Together they form a demand-driven memory: the
 agent gets exactly what it's looking for, exactly when it looks — not bulk-loaded
 every session.
+
+---
+
+## Why not a codebase graph tool?
+
+Tools like Codegraph, Beads, or other "Context Architecture" / "Codified Context"
+approaches model *structure* — call graphs, dependency trees, symbol relationships.
+That's useful, and orthogonal to what the XP-System does.
+
+The XP-System doesn't map structure — it stores **judgment calls that structure
+can't express**: "check TokenStore first, not AuthService — the store holds the
+actual state" is not a graph edge, it's an insight someone paid for once by
+getting it wrong. A dependency graph tells you `AuthService` imports `TokenStore`;
+it won't tell you which one to trust. That's the gap layer 1 + layer 2 fill, and
+why lookup is a flat, greppable keyword search instead of a graph traversal — the
+agent doesn't need to walk relationships, it needs the one line that already
+contains the answer.
 
 ---
 
@@ -64,7 +86,7 @@ instruction the agent doesn't know *that* the database exists and *when* to
 consult it (layer 3, see above):
 
 ```bash
-cat CLAUDE_global_template.md >> ~/.claude/CLAUDE.md
+cat CLAUDE_file_template.md >> ~/.claude/CLAUDE.md
 ```
 
 Then run `/xp-index` in the project root to create `.xp/db.jsonl` and do the

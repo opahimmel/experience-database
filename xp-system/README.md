@@ -35,22 +35,12 @@ skills/xp-update/ →  ~/.claude/skills/xp-update/
 
 ### 2. Extend the global CLAUDE.md
 
-Add the following section to `~/.claude/CLAUDE.md`:
-
-```markdown
-## XP Database
-
-If `.xp/db.jsonl` exists at the current repo root:
-
-**Before the first file lookup**: `grep -i "<task-keyword>" .xp/db.jsonl`
-Only on a hit: read the entry and treat it as established knowledge — don't re-derive it.
-
-**When reading code**: an `@xp:slug` marker in a comment → immediately run `grep "slug" .xp/db.jsonl`.
-
-Discovered new non-obvious knowledge → call `/xp-update`.
-```
-
-Without this section, agents don't know that the database exists or how to use it.
+Without a Navigation/XP section in `~/.claude/CLAUDE.md`, agents don't know
+the database exists or how to use it. `/xp-index` writes a minimal starter
+section automatically on first run — for the full spec (quoted keyword
+lookups, hit-count handling, fallback chain, feedback loop, an example
+project-level section to adapt) see
+[`../CLAUDE_file_template.md`](../CLAUDE_file_template.md).
 
 ## Usage
 
