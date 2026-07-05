@@ -14,11 +14,18 @@ Direkt über dem relevanten Block. Wenn ein Agent den Code liest, sieht er den M
 
 ### 1. Skills installieren
 
-Beide Ordner nach `~/.claude/skills/` kopieren:
+**Als Plugin (empfohlen):**
 
 ```
-xp-setup/  →  ~/.claude/skills/xp-setup/
-xp-update/ →  ~/.claude/skills/xp-update/
+/plugin marketplace add opahimmel/architecture-skills
+/plugin install xp-system@architecture-skills
+```
+
+**Manuell:** beide Ordner nach `~/.claude/skills/` kopieren:
+
+```
+skills/xp-index/  →  ~/.claude/skills/xp-index/
+skills/xp-update/ →  ~/.claude/skills/xp-update/
 ```
 
 ### 2. Globale CLAUDE.md erweitern
@@ -44,7 +51,7 @@ Ohne diesen Abschnitt wissen Agenten nicht, dass die Datenbank existiert und wie
 
 | Kommando | Wann |
 |----------|------|
-| `/xp-setup` | Einmalig pro Repo — legt `.xp/db.jsonl` und Projekt-CLAUDE.md-Abschnitt an |
+| `/xp-index` | Einmalig pro Repo — legt `.xp/db.jsonl` und Projekt-CLAUDE.md-Abschnitt an, indiziert dann die Codebasis in einem schnellen ersten Durchgang |
 | `/xp-update` | Nach jeder Session — schreibt neue Insights direkt, zeigt dann was eingetragen wurde |
 
 ## Datenbankformat

@@ -1,0 +1,12 @@
+{
+  "name": "xp-system",
+  "description": "Greppable knowledge database that persists what an AI agent has already understood about a codebase across sessions",
+  "version": "1.0.0",
+  "author": {
+    "name": "opahimmel"
+  },
+  "homepage": "https://github.com/opahimmel/architecture-skills",
+  "repository": "https://github.com/opahimmel/architecture-skills",
+  "license": "MIT",
+  "keywords": ["xp", "knowledge-base", "codebase-navigation", "agent-memory", "jsonl"]
+}

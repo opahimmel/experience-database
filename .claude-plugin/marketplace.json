@@ -1,0 +1,18 @@
+{
+  "name": "architecture-skills",
+  "owner": {
+    "name": "opahimmel"
+  },
+  "description": "The XP-System: a greppable, persistent knowledge database for AI coding agents",
+  "plugins": [
+    {
+      "name": "xp-system",
+      "source": "./xp-system",
+      "description": "Adds /xp-index and /xp-update — build and maintain a greppable .xp/db.jsonl knowledge database so agents stop re-deriving what they already understood last session",
+      "version": "1.0.0",
+      "license": "MIT",
+      "keywords": ["xp", "knowledge-base", "codebase-navigation", "agent-memory"],
+      "category": "productivity"
+    }
+  ]
+}

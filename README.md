@@ -1,177 +1,125 @@
-# Environment Engineering for AI Agents
+# XP-System für AI-Agenten
 
-> Context Engineering fragt: Was steht im Kontext-Fenster?  
-> Environment Engineering fragt: In welcher Umgebung operiert der Agent — und was findet er, wenn er sucht?
+Ein Agent liest dieselbe Codebasis immer wieder neu. Jede Session beginnt bei null:
+welche Zusammenhänge gelten, welche Fallen existieren, wo man anfangen muss — alles
+wird neu hergeleitet, obwohl es letzte Woche schon einmal verstanden wurde.
 
----
-
-## Das Konzept
-
-Ein AI-Agent sucht. Er greped, öffnet Dateien, sammelt Kontext. Das ist seine Grundfunktion —
-kein Harness, kein Framework nötig.
-
-Die entscheidende Variable ist die **Umgebung** in der er sucht. Ist sie stumm, bricht er
-Invarianten, dupliziert Logik, stellt Fragen die schon beantwortet wurden. Ist sie engineered,
-findet er Bedeutung statt nur Code — und jede Session baut auf der letzten auf.
-
-Environment Engineering bedeutet: die Umgebung so gestalten dass ein suchender Agent
-automatisch das Richtige findet, ohne dass man es ihm jedes Mal neu erklären muss.
+Das XP-System macht dieses Wissen **greppable**. Ein Agent sucht nach seinem
+Aufgaben-Keyword in `.xp/db.jsonl` und bekommt nur die relevante Zeile zurück —
+nicht die ganze Datei, nicht die ganze Codebasis. Verstehen wird persistent statt
+pro Session neu erkauft.
 
 ---
 
-## Drei Schichten
+## Wie es funktioniert
 
-```
-CLAUDE.md          → Kognitive Schicht   — wie der Agent suchen soll
-Semantic Hooks     → Strukturschicht     — wo die Nahtstellen im Code sind
-XP-Datenbank       → Wissensschicht      — was bereits erschlossen wurde
-```
-
-Keine Schicht ersetzt die andere. Zusammen entstehen Pfade durch die Codebasis — maschinenlesbar,
-greppbar, persistent über Sessions hinweg.
-
----
-
-## Warum nicht einfach alles in CLAUDE.md schreiben?
-
-Das klassische Muster: alles in ein Markdown-File. Architektur, Konventionen, Fallstricke,
-was letzte Woche schiefgelaufen ist.
-
-Das Problem: **ein MD-File ist immer vollständig im Kontext.**
-
-Wenn 300 Zeilen in CLAUDE.md stehen, lädt der Agent alle 300 Zeilen — jede Session, jede Aufgabe.
-Er bekommt alles auf einmal. Aber woher soll er wissen was davon jetzt gerade wichtig ist,
-wenn man es nicht explizit markiert hat? Die kritische Information steht vielleicht in der Mitte —
-zwischen Konventionen die er gerade nicht braucht.
-
-**Die XP-Datenbank löst das anders:**
+**Schicht 1 — Datenbank** (`.xp/db.jsonl` im Repo-Root)
+Eine Zeile pro Insight, grep-kompatibel:
 
 ```json
-{"id": "auth:token-flow", "note": "JWT in Redis gecacht, nicht DB. null wirft 500.", ...}
-{"id": "canvas:world-to-screen", "note": "Koordinaten-Transform — nicht anfassen ohne Tests.", ...}
-{"id": "ipc:write-batching", "note": "source.write() ist ein IPC-Call nach Rust. Batching zwingend.", ...}
+{"id": "auth:token-refresh", "keywords": ["token", "refresh", "auth", "session"], "note": "TokenStore zuerst prüfen, nicht AuthService — der Store hält den tatsächlichen State.", "files": ["src/auth.ts"], "file_hash": "abc123", "updated": "2026-06-11"}
 ```
 
-Der Agent bekommt nur was er sucht. Greped er nach `token`, erscheint `auth:token-flow`.
-Greped er nach `source.write`, erscheint `ipc:write-batching`. Die Datenbank surfaced
-genau dann was relevant ist — demand-driven, nicht bulk-loaded.
+**Schicht 2 — Marker im Code** (`@xp:domain:slug`)
+Direkt über dem relevanten Symbol. Grept ein Agent nach dem Symbolnamen, sieht er
+den Marker und weiß: dazu gibt es einen Eintrag.
 
-Das setzt voraus dass die Slug-Struktur (`domain:konzept`) so gewählt wird dass ein natürlicher
-grep-Treffer den richtigen Eintrag zurückgibt. Das ist das Handwerk hinter dem System.
+**Schicht 3 — CLAUDE.md-Protokoll**
+Ohne eine Instruktion, die dem Agenten sagt *dass* die Datenbank existiert und
+*wann* er sie konsultieren soll, ist Schicht 1+2 tote Infrastruktur. Das Protokoll
+gehört ins globale und ins Projekt-`CLAUDE.md` — siehe [`CLAUDE_global_template.md`](CLAUDE_global_template.md).
+
+Keine Schicht ersetzt die andere. Zusammen entsteht ein demand-driven Gedächtnis:
+der Agent bekommt genau dann etwas, wenn er danach sucht — nicht bulk-geladen bei
+jeder Session.
 
 ---
 
-## Die kognitive Schicht: CLAUDE.md als Navigationsprotokoll
+## Die Skills
 
-Die Datenbank und die Hooks sind inerte Dateien bis der Agent weiß dass er sie benutzen soll.
-Das kommt aus CLAUDE.md — **nicht als Dokumentation, sondern als Verhaltensprotokoll:**
+| Skill | Wann |
+|-------|------|
+| `/xp-index` | Einmalig pro Repo — legt `.xp/db.jsonl` an (falls nötig) und indiziert die Codebasis in einem schnellen ersten Durchgang (ein Kandidat pro Datei) |
+| `/xp-update` | Nach jeder Session — schreibt neues Wissen aus der aktuellen Arbeit ein |
+
+## Installation
+
+**Als Plugin (empfohlen):**
 
 ```
-Vor dem ersten File-Lookup:
-  grep -i "<aufgaben-keyword>" .xp/db.jsonl
-  → bereits erschlossenes Wissen, nicht neu herleiten
-
-Wenn @xp:slug im Code auftaucht:
-  grep "slug" .xp/db.jsonl
-  → Wissens-Infusion für dieses Konzept
-
-Bevor du Code einfügst:
-  grep "@boundary\|@invariant" <zieldatei>
-  → Schranken prüfen bevor du anfasst
+/plugin marketplace add opahimmel/architecture-skills
+/plugin install xp-system@architecture-skills
 ```
 
-Diese Instruktionen stehen **im globalen `~/.claude/CLAUDE.md` und im Projekt-CLAUDE.md**.
-Beide. Denn das globale File steuert das generelle Suchverhalten des Agenten —
-das Projekt-File verankert es im konkreten Repo-Kontext.
+**Manuell** (falls kein Plugin-Marketplace verfügbar ist):
 
-Ohne diese Prompts: die Infrastruktur existiert, wird aber nie benutzt.
-
----
-
-## Die Strukturschicht: Semantic Hooks
-
-Maschinenlesbare Architektur-Tags direkt im Code — an den Stellen wo ein Agent
-ohne Hinweis scheitert oder Grenzen bricht:
-
-```typescript
-/**
- * @invariant:no-ipc-calls  @xp:input-layer-separation
- */
-
-// @boundary:rust-ipc-write source.write — Batched IPC call to Rust, requires batching
-source.write(shapesSnapshot)
+```bash
+cp -r xp-system/skills/xp-index  ~/.claude/skills/
+cp -r xp-system/skills/xp-update ~/.claude/skills/
 ```
 
-Drei Hooks — nicht mehr. `@invariant` setzt ein Schreibverbot. `@boundary` markiert echte
-Systemgrenzen (IPC, fetch, DB). `@xp` verbindet das Symbol mit dem XP-DB-Eintrag.
-
-Der Agent greped nach `source.write` — er bekommt `@boundary` in derselben Zeile.
-Greped er nach `input-layer-separation` — er findet `@xp` und schlägt sofort in db.jsonl nach.
-
----
-
-## Die Wissensschicht: XP-Datenbank (`.xp/db.jsonl`)
-
-Was jede Session lernt das nicht im Code steht — implizite Verträge, Namens-Diskrepanzen,
-Fallen, semantische Rollen — wird am Ende eingetragen. Der nächste Agent greped zuerst.
-
-Das Erschließen einer Codebasis wird mit jeder Session billiger. Was einmal verstanden wurde
-muss nicht neu hergeleitet werden. Das Projekt akkumuliert XP.
-
----
-
-## Die Skills: Setup und Pflege der Infrastruktur
-
-Die Skills in diesem Repo sind nicht das System — sie bauen es auf und halten es aktuell.
-
-| Skill | Funktion |
-|-------|---------|
-| `/xp-setup` | `.xp/db.jsonl` anlegen + CLAUDE.md erweitern — einmalig pro Repo |
-| `/xp-scan` | Codebasis autonom durchscannen + alle bedeutsamen Symbole eintragen — einmalig für bestehende Repos |
-| `/xp-update` | Session-Wissen einschreiben — am Ende jeder Session |
-| `/semantic-hooks` | Kritische Module mit `@invariant`, `@boundary`, `@xp` annotieren |
-| `/semantic-hooks-review` | Hooks auf Konsistenz und Veralterung prüfen — nach Refactoring |
-| `/improve-claude-file` | CLAUDE.md schärfen wenn sie aufgebläht ist |
-
----
-
-## Einrichten
-
-### 1. Globales CLAUDE.md erweitern
+In beiden Fällen zusätzlich, einmalig, das globale CLAUDE.md-Protokoll einbinden —
+ohne diese Instruktion weiß der Agent nicht, *dass* die Datenbank existiert und
+*wann* er sie konsultieren soll (Schicht 3, siehe oben):
 
 ```bash
 cat CLAUDE_global_template.md >> ~/.claude/CLAUDE.md
 ```
 
-[`CLAUDE_global_template.md`](CLAUDE_global_template.md) enthält beide Abschnitte
-(XP-Datenbank + Semantische Hooks) in der exakten Form die der Agent braucht.
+Danach im Projekt-Root `/xp-index` ausführen, um `.xp/db.jsonl` anzulegen und die
+Codebasis initial zu befüllen. Nach jeder Session: `/xp-update`.
 
-### 2. Skills installieren
-
-```bash
-cp -r semantic-hooks ~/.claude/skills/
-cp -r semantic-hooks-review ~/.claude/skills/
-cp -r improve-claude-file ~/.claude/skills/
-cp -r xp-system/xp-setup ~/.claude/skills/
-cp -r xp-system/xp-update ~/.claude/skills/
-cp -r xp-system/xp-scan ~/.claude/skills/
-```
-
-### 3. Im Projekt
-
-```
-/xp-setup            → Datenbank anlegen, Projekt-CLAUDE.md erweitern
-/semantic-hooks      → kritische Module annotieren
-/improve-claude-file → Projekt-CLAUDE.md schärfen
-```
-
-Dann nach jeder Session: `/xp-update` — nach jedem Refactoring: `/semantic-hooks-review`.
+Details zu Datenbankformat und Marker-Konvention: [`xp-system/README.md`](xp-system/README.md).
 
 ---
 
-## Migration bestehender Codebases
+## Der Mehrwert: Benchmark
 
-| Datei | Was sie tut |
-|-------|------------|
-| [`MIGRATE_semantic-hooks_symbol-mirroring.md`](MIGRATE_semantic-hooks_symbol-mirroring.md) | Findet grep-blinde Inline-Hooks und fügt Symbolnamen ein |
-| [`MIGRATE_xp_session-log-analyse.md`](MIGRATE_xp_session-log-analyse.md) | Analysiert vergangene Sessions → generiert XP-Einträge |
+Behauptungen über Agent-Verhalten sind billig. Deshalb liegt in [`benchmark/`](benchmark)
+ein A/B-Test: derselbe Task, derselbe Agent, derselbe Commit — einmal mit
+Environment-Engineering-Schicht (XP-DB + Navigationsprotokoll), einmal ohne
+("bare"). Gemessen an einer realen externen Codebasis, 6 Tasks, mehrere Wiederholungen.
+
+### Ergebnis (30 bare-Läufe vs. 24 engineered-Läufe)
+
+| Arm | n | ok | Kosten ($, ±sd) | Turns (±sd) | Tools | Reads |
+|-----|---|----|----|----|----|----|
+| bare | 30 | 26/30 | 0.712 ± 0.402 | 15.5 ± 9.5 | 14.5 | 4.7 |
+| engineered | 24 | 24/24 | 0.734 ± 0.354 | 15.1 ± 8.7 | 14.1 | 3.7 |
+
+Vorteil ggü. bare: **Reads −22 %**, Turns −3 %, Tools −3 %, Kosten +3 % (die Streuung
+ist größer als der Unterschied — bei diesem Sample-Umfang ein Wash).
+
+**Was zählt, ist nicht der Cost-Delta — es ist die Completion-Rate.** `bare`
+scheitert in 4 von 30 Läufen (Budget aufgebraucht, falscher Pfad, aufgegeben).
+`engineered` scheitert in keinem einzigen der 24 Läufe. Der Agent verirrt sich
+seltener, weil er beim ersten Grep in `.xp/db.jsonl` bereits die Antwort findet
+statt sie über zusätzliche Tool-Calls neu zu erschließen — sichtbar an den 22 %
+weniger `Read`-Aufrufen.
+
+Reproduzieren / erweitern:
+
+```bash
+./benchmark/run-benchmark.sh <reps> main       # bare vs. engineered
+./benchmark/run-benchmark.sh <reps> ablation   # isoliert einzelne Komponenten
+python3 benchmark/analyze.py                   # Auswertung aller Logs unter benchmark/logs/
+```
+
+Die `ablation`-Phase existiert im Script, wurde für dieses Sample aber noch nicht
+gefahren — sie würde ausweisen, wie viel vom Effekt allein auf die XP-Datenbank
+entfällt. Rohdaten aller bisherigen Läufe liegen unter `benchmark/logs/`.
+
+---
+
+## Voraussetzungen
+
+[Claude Code](https://code.claude.com) mit Plugin-Support (`/plugin`-Kommandos).
+
+## Mitwirken
+
+Issues und Pull Requests sind willkommen — besonders zusätzliche Benchmark-Läufe
+(auch gegen andere Codebasen) oder die noch offene `ablation`-Phase.
+
+## Lizenz
+
+[MIT](LICENSE)
