@@ -70,8 +70,8 @@ contains the answer.
 **As a plugin (recommended):**
 
 ```
-/plugin marketplace add opahimmel/architecture-skills
-/plugin install xp-system@architecture-skills
+/plugin marketplace add opahimmel/experience-database
+/plugin install xp-system@experience-database
 ```
 
 **Manually** (if no plugin marketplace is available):

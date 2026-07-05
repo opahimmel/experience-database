@@ -5,8 +5,8 @@
   "author": {
     "name": "opahimmel"
   },
-  "homepage": "https://github.com/opahimmel/architecture-skills",
-  "repository": "https://github.com/opahimmel/architecture-skills",
+  "homepage": "https://github.com/opahimmel/experience-database",
+  "repository": "https://github.com/opahimmel/experience-database",
   "license": "MIT",
   "keywords": ["xp", "knowledge-base", "codebase-navigation", "agent-memory", "jsonl"]
 }
