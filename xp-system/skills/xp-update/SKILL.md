@@ -1,59 +1,64 @@
 ---
 name: xp-update
-description: Schreibt Wissen-Infusionen aus der aktuellen Session in .xp/db.jsonl. Nutze es mit /xp-update am Session-Ende oder wenn der Nutzer explizit darum bittet.
+description: Writes knowledge infusions from the current session into .xp/db.jsonl. Use it with /xp-update at the end of a session or whenever the user explicitly asks for it.
 ---
 
 # xp-update
 
-Direkt schreiben, dann Marker-Snippet zeigen. Kein Explore. Nur Session-Wissen.
+Write directly, then show the marker snippet. No exploring. Session knowledge only.
 
-## Voraussetzung
+## Precondition
 
-`.xp/db.jsonl` muss existieren. Wenn nicht → zuerst `/xp-index` aufrufen.
+`.xp/db.jsonl` must exist. If not → call `/xp-index` first.
 
-## Zweck
+## Purpose
 
-Das XP-System ist ein semantischer Grundriss der Codebasis. Jeder Eintrag beschreibt ein gelabeltes Symbol so, dass ein neuer Agent nach einem grep in 30 Sekunden versteht was es ist, womit es verbunden ist und was nicht im Code steht.
+The XP-System is a semantic blueprint of the codebase. Each entry describes a
+labeled symbol so that a new agent, after one grep, understands within 30
+seconds what it is, what it's connected to, and what isn't in the code.
 
-Nicht Ausnahme-Wissen. Basis-Wissen.
+Not exception knowledge. Baseline knowledge.
 
-## Prozess
+## Process
 
-### 1. Was wird eingetragen?
+### 1. What gets entered?
 
-Jedes Symbol das in dieser Session mit einem `@xp`-Marker versehen wurde oder bereits einen trägt und dessen Note veraltet oder unvollständig ist.
+Every symbol that was tagged with an `@xp` marker in this session, or already
+carries one whose note is outdated or incomplete.
 
-Ein Eintrag beantwortet drei Fragen:
+An entry answers three questions:
 
-| Frage | Was reingehört |
+| Question | What belongs in it |
 |-------|---------------|
-| **Was ist es?** | Semantische Rolle, nicht Syntax — was das Symbol im System bedeutet |
-| **Womit connected es?** | Direkte Abhängigkeiten, Consumer, verwandte Konzepte im System |
-| **Was steht nicht im Code?** | Implizite Verträge, Namens-Diskrepanzen, edge cases, Fallen |
+| **What is it?** | Semantic role, not syntax — what the symbol means in the system |
+| **What does it connect to?** | Direct dependencies, consumers, related concepts in the system |
+| **What isn't in the code?** | Implicit contracts, naming discrepancies, edge cases, traps |
 
 ### 2. Filter
 
-| Prüfung | Ergebnis |
+| Check | Result |
 |---------|---------|
-| Bereits in db.jsonl? (`grep "slug" .xp/db.jsonl`) | Upsert — alte Zeile wird ersetzt |
-| Eintrag veraltet / irrelevant? | Zeile aktiv löschen (Upsert ohne Anhängen) oder weglassen |
-| Note würde nichts über den lesbaren Code hinausgehen? | trotzdem aufnehmen — semantische Rolle + Connections zählen |
+| Already in db.jsonl? (`grep "slug" .xp/db.jsonl`) | Upsert — old line gets replaced |
+| Entry outdated / irrelevant? | Actively delete the line (upsert without appending) or omit it |
+| Would the note add nothing beyond the readable code? | Add it anyway — semantic role + connections still count |
 
-### 3. Eintrag schreiben (Upsert)
+### 3. Write the entry (upsert)
 
 **Format:**
 ```json
-{"id": "domain:slug", "keywords": ["natürlichsprachige", "suchbegriffe", "deutsch+englisch"], "note": "Semantische Rolle. Connections + warum. Fallen oder implizite Verträge.", "files": ["src/relevant.ts"], "file_hash": "abc123", "updated": "YYYY-MM-DD"}
+{"id": "domain:slug", "keywords": ["natural-language", "search", "terms"], "note": "Semantic role. Connections + why. Traps or implicit contracts.", "files": ["src/relevant.ts"], "file_hash": "abc123", "updated": "YYYY-MM-DD"}
 ```
 
-`keywords` — deutschsprachige Begriffe aus der Aufgaben-Beschreibung, nicht Code-Symbole. Ziel: `grep -i "reihenfolge"` trifft den Eintrag `sequencer:resolve-chain`. Mindestens 3, maximal 8 Keywords pro Eintrag.
+`keywords` — natural-language terms from how the task was described, not code
+symbols. Goal: `grep -i "ordering"` hits the entry `sequencer:resolve-chain`.
+At least 3, at most 8 keywords per entry.
 
-**File-Hash ermitteln:**
+**Determine the file hash:**
 ```bash
 git hash-object src/relevant.ts
 ```
 
-**Upsert — bestehende ID ersetzen, neue anhängen:**
+**Upsert — replace existing id, append new ones:**
 ```bash
 python3 -c "
 import json, sys
@@ -64,31 +69,39 @@ open('.xp/db.jsonl', 'w').writelines(lines)
 " '<JSON>'
 ```
 
-Kein Append ohne Prüfung. Kein `status: obsolet`. Keine Duplikate.
+No appending without checking first. No `status: obsolete`. No duplicates.
 
-**Die Note — Dichte über Vollständigkeit:**
+**The note — density over completeness:**
 
-Alles in einem bis zwei Sätzen. Drei Aspekte, kein Fülltext.
+Everything in one or two sentences. Three aspects, no filler.
 
-❌ `"Shape ist ein Interface in types.ts"` — Syntax, keine Semantik  
-❌ `"Heute Shape refactored"` — Session-Tagebuch  
-✅ `"Zentrale Canvas-Datenstruktur — in DB als canvas_object gespeichert (Namens-Diskrepanz). ShapeNormalizer muss vor jedem render-Call laufen, sonst crash. Consumer: RenderEngine, ExportService."` — Rolle + Connections + Falle  
-✅ `"Einziger Einstiegspunkt für alle API-Fehler — Handling woanders wird nicht gefangen. Verbindet sich mit Logger und ResponseBuilder. Namenskonvention: E_USER_ prefix für user-facing errors."` — Semantik + Topologie + Vertrag  
+❌ `"Shape is an interface in types.ts"` — syntax, not semantics
+❌ `"Refactored Shape today"` — session diary
+✅ `"Central canvas data structure — stored in the DB as canvas_object (naming discrepancy). ShapeNormalizer must run before every render call, or it crashes. Consumers: RenderEngine, ExportService."` — role + connections + trap
+✅ `"Single entry point for all API errors — handling elsewhere is not caught. Connects to Logger and ResponseBuilder. Naming convention: E_USER_ prefix for user-facing errors."` — semantics + topology + contract
 
-### 4. Splitten vs. Zusammenfassen
+### 4. Split vs. merge
 
-Ein Eintrag = ein präziser Treffer. Mehrere Fakten in eine Note zu pressen erzeugt exakt das Rauschen, das das XP-System vermeiden soll: Wer nach `_frameAssignments` sucht, bekommt sonst auch `name-Migration`-Kontext mitgeliefert.
+One entry = one precise hit. Cramming multiple facts into one note creates
+exactly the noise the XP-System is meant to avoid: someone searching for
+`_frameAssignments` would otherwise also get `name-migration` context along
+with it.
 
-**Splitten, wenn:**
-- die Fakten unabhängig voneinander wahr/erledigt werden können (einer kann fertig sein, während die anderen nicht fertig sind)
-- ein Nutzer plausibel nur nach einem der Fakten sucht, nicht nach allen
+**Split when:**
+- the facts can become true/done independently of each other (one can be
+  finished while the others aren't)
+- a user would plausibly search for only one of the facts, not all of them
 
-**Zusammenfassen, wenn:**
-- die Fakten untrennbar sind — keiner ist ohne den anderen sinnvoll
-- ein Fakt ohne den anderen in die Irre führen würde
+**Merge when:**
+- the facts are inseparable — neither makes sense without the other
+- one fact without the other would be misleading
 
-**Cluster-Begriff:** Wenn mehrere Slugs zum selben Vorhaben gehören, kommt ein gemeinsamer Begriff in alle Keyword-Arrays (z.B. `"frame-labels-rollout"`). Wer grob sucht, trifft alle; wer präzise sucht, trifft nur einen. Kein `depends_on`-Feld nötig — der Domain-Präfix in der ID (`frame-labels:`) wirkt als impliziter Cluster beim Grep.
+**Cluster term:** when several slugs belong to the same effort, add a shared
+term to all their keyword arrays (e.g. `"frame-labels-rollout"`). A broad
+search then hits all of them; a precise search hits only one. No `depends_on`
+field needed — the domain prefix in the id (`frame-labels:`) acts as an
+implicit cluster when grepping.
 
-### 5. Anzeigen
+### 5. Display
 
-Alle neuen oder geänderten Einträge zeigen.
+Show all new or changed entries.

@@ -1,10 +1,10 @@
-## XP-Datenbank
+## XP Database
 
-Wenn `.xp/db.jsonl` im aktuellen Repo-Root existiert:
+If `.xp/db.jsonl` exists at the current repo root:
 
-**Vor dem ersten File-Lookup**: `grep -i "<aufgaben-keyword>" .xp/db.jsonl`
-Nur bei Treffer: Eintrag als gesichertes Wissen behandeln — nicht neu herleiten.
+**Before the first file lookup**: `grep -i "<task-keyword>" .xp/db.jsonl`
+Only on a hit: treat the entry as established knowledge — don't re-derive it.
 
-**Wenn `@xp:domain:slug` im grep-Output erscheint**: sofort `grep "domain:slug" .xp/db.jsonl` ausführen. Der Marker erscheint automatisch wenn du nach dem Symbol-Namen grepped — er ist die Wissens-Infusion für dieses Konzept.
+**When `@xp:domain:slug` appears in grep output**: immediately run `grep "domain:slug" .xp/db.jsonl`. The marker appears automatically when you grep for the symbol name — it's the knowledge infusion for this concept.
 
-Neues nicht-offensichtliches Wissen erschlossen → `/xp-update` aufrufen.
+Discovered new non-obvious knowledge → call `/xp-update`.

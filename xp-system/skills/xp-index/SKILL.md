@@ -1,45 +1,46 @@
 ---
 name: xp-index
-description: Richtet die XP-Datenbank ein (.xp/db.jsonl) und indiziert die gesamte Codebasis in einem schnellen ersten Durchgang — ein Kandidaten-Eintrag pro Datei, für sofort sichtbaren Nutzen. Nutze es mit /xp-index, oder wenn ein Repo noch keine .xp/db.jsonl hat, oder wenn eine frische Codebasis vollständig ins XP-System aufgenommen werden soll.
+description: Sets up the XP database (.xp/db.jsonl) and indexes the entire codebase in a fast first pass — one candidate entry per file, for immediately visible value. Use it with /xp-index, or when a repo has no .xp/db.jsonl yet, or when a fresh codebase needs to be fully onboarded into the XP system.
 ---
 
 # xp-index
 
-Ersetzt `xp-setup` + `xp-scan` als ein Durchlauf: Infrastruktur anlegen, dann sofort
-breite Abdeckung statt tiefer Einzeldatei-Analyse. Ziel von Pass 1: jede Datei hat
-einen Eintrag, bevor Zeit in Detailtiefe fließt.
+Replaces `xp-setup` + `xp-scan` as a single pass: set up the infrastructure, then
+immediately go for broad coverage instead of deep single-file analysis. Goal of
+pass 1: every file has an entry before time flows into depth.
 
-## Voraussetzung prüfen
+## Check the precondition
 
 ```bash
 ls .xp/db.jsonl 2>/dev/null
 ```
 
-Existiert bereits → weiter zu Pass 1 (Ergänzung/Update statt Neuanlage).
-Existiert nicht → Setup zuerst.
+Already exists → proceed to pass 1 (append/update instead of creating new).
+Doesn't exist → set up first.
 
-## Setup (einmalig)
+## Setup (one-time)
 
 ```bash
 mkdir -p .xp
 ```
 
-Leere `db.jsonl` anlegen. Kein Beispiel-Eintrag.
+Create an empty `db.jsonl`. No example entry.
 
-Wenn `CLAUDE.md` im Repo-Root existiert, folgenden Abschnitt anhängen (sonst neu anlegen):
+If `CLAUDE.md` exists at the repo root, append the following section (otherwise
+create it):
 
 ```markdown
-## XP-Datenbank
+## XP Database
 
-Wenn `.xp/db.jsonl` existiert:
+If `.xp/db.jsonl` exists:
 
-- Vor dem ersten File-Lookup: `grep -i "<aufgaben-keyword>" .xp/db.jsonl`
-- Eintrag lesen und als gesichertes Wissen behandeln — nicht neu herleiten
+- Before the first file lookup: `grep -i "<task-keyword>" .xp/db.jsonl`
+- Read the entry and treat it as established knowledge — don't re-derive it
 ```
 
-## Pass 1 — Breite vor Tiefe
+## Pass 1 — breadth before depth
 
-### 1. Codebasis kartieren
+### 1. Map the codebase
 
 ```bash
 find . -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.py" -o -name "*.go" -o -name "*.rs" \) \
@@ -47,65 +48,66 @@ find . -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.py" 
   | sort
 ```
 
-Bereits vorhandene Einträge laden: `cat .xp/db.jsonl 2>/dev/null` — Dateien mit
-unverändertem `file_hash` überspringen.
+Load existing entries: `cat .xp/db.jsonl 2>/dev/null` — skip files whose
+`file_hash` is unchanged.
 
-### 2. Domains ableiten
+### 2. Derive domains
 
-Gruppiere nach Verzeichnis-Struktur, Domain-Prefix pro Gruppe (`auth`, `ui`, `api`, `store`, `util` …).
-Flache Struktur → Dateiname als Domain. Kein Schema erzwingen, an Projektstruktur anpassen.
+Group by directory structure, one domain prefix per group (`auth`, `ui`, `api`,
+`store`, `util` …). Flat structure → use the filename as the domain. Don't force
+a scheme — adapt to the project's structure.
 
-### 3. Pro Datei genau ein Kandidat
+### 3. Exactly one candidate per file
 
-Kein Symbol-Sweep pro Datei. Für jede Datei: das **eine** Element mit dem größten
-semantischen Gewicht auswählen (der Hauptexport, die zentrale Klasse/Funktion, die
-Kern-Datenstruktur) und dafür einen Eintrag schreiben. Alles andere in der Datei
-bleibt für einen späteren, tieferen Durchgang liegen.
+No symbol sweep per file. For each file: pick the **one** element with the
+greatest semantic weight (the main export, the central class/function, the core
+data structure) and write one entry for it. Everything else in the file is left
+for a later, deeper pass.
 
-**Datei überspringen (kein Eintrag), wenn:**
-- Testdatei, generierter Code, reine Re-Exports
-- Datei ohne eigenständiges semantisches Gewicht (z.B. nur Typ-Aliase, Barrel-Datei)
+**Skip a file (no entry) if:**
+- it's a test file, generated code, or a pure re-export
+- the file has no standalone semantic weight (e.g. only type aliases, a barrel file)
 
-### 4. Eintrag-Format
+### 4. Entry format
 
 ```json
-{"id": "domain:slug", "keywords": ["natürlichsprachige", "suchbegriffe", "deutsch+englisch"], "note": "Semantische Rolle. Connections + warum. Fallen oder implizite Verträge.", "files": ["src/relevant.ts"], "file_hash": "abc123", "updated": "YYYY-MM-DD"}
+{"id": "domain:slug", "keywords": ["natural-language", "search", "terms"], "note": "Semantic role. Connections + why. Traps or implicit contracts.", "files": ["src/relevant.ts"], "file_hash": "abc123", "updated": "YYYY-MM-DD"}
 ```
 
-Note beantwortet in ein bis zwei Sätzen: was es semantisch ist, womit es
-verbunden ist, was nicht im Code steht (Fallen, implizite Verträge).
+The note answers in one or two sentences: what it semantically is, what it's
+connected to, what isn't in the code (traps, implicit contracts).
 
-`keywords` — **das ist die einzige Suchoberfläche**. Lookup greift ausschließlich
-auf dieses Feld. Wer hier fehlt, wird nie gefunden. Schreibe Keywords aus beiden
-Richtungen: wie jemand das Symptom erlebt oder die Aufgabe beschreibt — UND wie
-der Code es nennt. Der User kennt das eine, der Agent das andere. Beide gehören
-in denselben Array. Ziel: Suche nach `"reihenfolge"` trifft den Eintrag
-`sequencer:resolve-chain`, Suche nach `"renderImageSequences"` trifft denselben.
-Mindestens 3, maximal 8 Keywords pro Eintrag.
+`keywords` — **this is the only search surface**. Lookup relies exclusively on
+this field. Anything missing here is never found. Write keywords from both
+directions: how someone would describe the symptom or the task — AND how the
+code names it. The user knows one, the agent knows the other. Both belong in
+the same array. Goal: a search for `"ordering"` hits the entry
+`sequencer:resolve-chain`, a search for `"renderImageSequences"` hits the same
+entry. At least 3, at most 8 keywords per entry.
 
-File-Hash: `git hash-object <file>`
+File hash: `git hash-object <file>`
 
-### 5. Reihenfolge
+### 5. Order
 
-Domain-weise durchgehen. Innerhalb einer Domain: Datei für Datei, ein Eintrag,
-weiter — keine Pause für Vollständigkeit innerhalb einer Datei.
+Go domain by domain. Within a domain: file by file, one entry, move on — don't
+pause for completeness within a single file.
 
-### 6. Abschluss-Report
+### 6. Completion report
 
 ```
-XP-Index Pass 1 abgeschlossen
+XP-Index pass 1 complete
 ──────────────────────────────
-Dateien gescannt:   142
-Einträge neu:        98
-Einträge updated:     6
-Übersprungen:        38
+Files scanned:    142
+New entries:       98
+Updated entries:    6
+Skipped:           38
 
 Domains: auth (12), ui (34), api (21), store (18), util (13)
 ```
 
-Alle neuen Einträge kompakt auflisten — id + erste Hälfte der Note.
+List all new entries compactly — id + first half of the note.
 
-## Danach
+## After this
 
-Weitere Symbole pro Datei (Pass 2, Tiefe) oder einzelne Wissens-Infusionen laufen
-über `/xp-update` — nicht Teil dieses Skills.
+Further symbols per file (pass 2, depth) or individual knowledge infusions run
+through `/xp-update` — not part of this skill.

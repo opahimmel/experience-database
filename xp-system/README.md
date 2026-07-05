@@ -1,72 +1,79 @@
 # XP-System
 
-Agenten lesen dieselbe Codebase immer wieder neu — welche Zusammenhänge gelten, welche Fallen existieren, wo man anfangen muss. Das XP-System macht nicht-offensichtliche Insights greppable, sodass ein Agent gezielt abruft statt alles zu laden.
+Agents re-read the same codebase over and over — which relationships hold, which
+traps exist, where to begin. The XP-System makes non-obvious insights greppable,
+so an agent can look things up on demand instead of loading everything.
 
-## Wie es funktioniert
+## How it works
 
-**Schicht 1 — Datenbank** (`.xp/db.jsonl` im Repo-Root)
-Eine Zeile pro Insight, grep-kompatibel. Agent grepped seinen Aufgaben-Keyword und bekommt nur die relevanten Zeilen — nicht das gesamte File.
+**Layer 1 — Database** (`.xp/db.jsonl` at the repo root)
+One line per insight, grep-compatible. The agent greps its task keyword and gets
+back only the relevant lines — not the whole file.
 
-**Schicht 2 — Marker im Code** (`@xp:slug`)
-Direkt über dem relevanten Block. Wenn ein Agent den Code liest, sieht er den Marker und weiß: dazu gibt es einen Eintrag. Zweite Entdeckungsroute vom Code aus.
+**Layer 2 — Markers in code** (`@xp:slug`)
+Directly above the relevant block. When an agent reads the code, it sees the
+marker and knows: there's an entry for this. A second discovery route, starting
+from the code.
 
 ## Installation
 
-### 1. Skills installieren
+### 1. Install the skills
 
-**Als Plugin (empfohlen):**
+**As a plugin (recommended):**
 
 ```
 /plugin marketplace add opahimmel/architecture-skills
 /plugin install xp-system@architecture-skills
 ```
 
-**Manuell:** beide Ordner nach `~/.claude/skills/` kopieren:
+**Manually:** copy both folders to `~/.claude/skills/`:
 
 ```
 skills/xp-index/  →  ~/.claude/skills/xp-index/
 skills/xp-update/ →  ~/.claude/skills/xp-update/
 ```
 
-### 2. Globale CLAUDE.md erweitern
+### 2. Extend the global CLAUDE.md
 
-In `~/.claude/CLAUDE.md` folgenden Abschnitt einfügen:
+Add the following section to `~/.claude/CLAUDE.md`:
 
 ```markdown
-## XP-Datenbank
+## XP Database
 
-Wenn `.xp/db.jsonl` im aktuellen Repo-Root existiert:
+If `.xp/db.jsonl` exists at the current repo root:
 
-**Vor dem ersten File-Lookup**: `grep -i "<aufgaben-keyword>" .xp/db.jsonl`
-Nur bei Treffer: den Eintrag lesen und als gesichertes Wissen behandeln — nicht neu herleiten.
+**Before the first file lookup**: `grep -i "<task-keyword>" .xp/db.jsonl`
+Only on a hit: read the entry and treat it as established knowledge — don't re-derive it.
 
-**Beim Code-Lesen**: `@xp:slug`-Marker im Kommentar → sofort `grep "slug" .xp/db.jsonl` ausführen.
+**When reading code**: an `@xp:slug` marker in a comment → immediately run `grep "slug" .xp/db.jsonl`.
 
-Neues nicht-offensichtliches Wissen erschlossen → `/xp-update` aufrufen.
+Discovered new non-obvious knowledge → call `/xp-update`.
 ```
 
-Ohne diesen Abschnitt wissen Agenten nicht, dass die Datenbank existiert und wie sie sie nutzen sollen.
+Without this section, agents don't know that the database exists or how to use it.
 
-## Nutzung
+## Usage
 
-| Kommando | Wann |
-|----------|------|
-| `/xp-index` | Einmalig pro Repo — legt `.xp/db.jsonl` und Projekt-CLAUDE.md-Abschnitt an, indiziert dann die Codebasis in einem schnellen ersten Durchgang |
-| `/xp-update` | Nach jeder Session — schreibt neue Insights direkt, zeigt dann was eingetragen wurde |
+| Command | When |
+|---------|------|
+| `/xp-index` | Once per repo — creates `.xp/db.jsonl` and the project CLAUDE.md section, then indexes the codebase in a fast first pass |
+| `/xp-update` | After every session — writes new insights directly, then shows what was entered |
 
-## Datenbankformat
+## Database format
 
 ```json
-{"id": "auth:token-refresh", "note": "TokenStore zuerst prüfen, nicht AuthService — der Store hält den tatsächlichen State.", "files": ["src/auth.ts"], "file_hash": "abc123", "updated": "2026-06-11"}
+{"id": "auth:token-refresh", "note": "Check TokenStore first, not AuthService — the store holds the actual state.", "files": ["src/auth.ts"], "file_hash": "abc123", "updated": "2026-06-11"}
 ```
 
-`id` ist namespaced: `domain:slug`. `files` und `file_hash` verankern den Eintrag im Code.
+`id` is namespaced: `domain:slug`. `files` and `file_hash` anchor the entry to the code.
 
-## Marker-Konvention
+## Marker convention
 
 ```js
 // @xp:auth:token-refresh — refreshToken
 function refreshToken() { ... }
 ```
 
-Markerformat: `@xp:<id>` — die `id` ist namespaced (`domain:slug`), gefolgt von einem Dash und dem Symbolnamen im Kommentar. Marker-`id` und Datenbank-`id` sind identisch.
+Marker format: `@xp:<id>` — the `id` is namespaced (`domain:slug`), followed by a
+dash and the symbol name in the comment. Marker `id` and database `id` are
+identical.

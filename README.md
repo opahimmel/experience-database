@@ -1,125 +1,126 @@
-# XP-System für AI-Agenten
+# XP-System for AI Agents
 
-Ein Agent liest dieselbe Codebasis immer wieder neu. Jede Session beginnt bei null:
-welche Zusammenhänge gelten, welche Fallen existieren, wo man anfangen muss — alles
-wird neu hergeleitet, obwohl es letzte Woche schon einmal verstanden wurde.
+An agent re-reads the same codebase over and over. Every session starts from zero:
+which relationships hold, which traps exist, where to begin — all re-derived, even
+though it was already understood last week.
 
-Das XP-System macht dieses Wissen **greppable**. Ein Agent sucht nach seinem
-Aufgaben-Keyword in `.xp/db.jsonl` und bekommt nur die relevante Zeile zurück —
-nicht die ganze Datei, nicht die ganze Codebasis. Verstehen wird persistent statt
-pro Session neu erkauft.
+The XP-System makes that knowledge **greppable**. An agent searches its task
+keyword in `.xp/db.jsonl` and gets back only the relevant line — not the whole
+file, not the whole codebase. Understanding becomes persistent instead of being
+re-bought every session.
 
 ---
 
-## Wie es funktioniert
+## How it works
 
-**Schicht 1 — Datenbank** (`.xp/db.jsonl` im Repo-Root)
-Eine Zeile pro Insight, grep-kompatibel:
+**Layer 1 — Database** (`.xp/db.jsonl` at the repo root)
+One line per insight, grep-compatible:
 
 ```json
-{"id": "auth:token-refresh", "keywords": ["token", "refresh", "auth", "session"], "note": "TokenStore zuerst prüfen, nicht AuthService — der Store hält den tatsächlichen State.", "files": ["src/auth.ts"], "file_hash": "abc123", "updated": "2026-06-11"}
+{"id": "auth:token-refresh", "keywords": ["token", "refresh", "auth", "session"], "note": "Check TokenStore first, not AuthService — the store holds the actual state.", "files": ["src/auth.ts"], "file_hash": "abc123", "updated": "2026-06-11"}
 ```
 
-**Schicht 2 — Marker im Code** (`@xp:domain:slug`)
-Direkt über dem relevanten Symbol. Grept ein Agent nach dem Symbolnamen, sieht er
-den Marker und weiß: dazu gibt es einen Eintrag.
+**Layer 2 — Markers in code** (`@xp:domain:slug`)
+Directly above the relevant symbol. When an agent greps for the symbol name, it
+sees the marker and knows: there's an entry for this.
 
-**Schicht 3 — CLAUDE.md-Protokoll**
-Ohne eine Instruktion, die dem Agenten sagt *dass* die Datenbank existiert und
-*wann* er sie konsultieren soll, ist Schicht 1+2 tote Infrastruktur. Das Protokoll
-gehört ins globale und ins Projekt-`CLAUDE.md` — siehe [`CLAUDE_global_template.md`](CLAUDE_global_template.md).
+**Layer 3 — CLAUDE.md protocol**
+Without an instruction that tells the agent *that* the database exists and *when*
+to consult it, layers 1+2 are dead infrastructure. The protocol belongs in both
+the global and the project `CLAUDE.md` — see
+[`CLAUDE_global_template.md`](CLAUDE_global_template.md).
 
-Keine Schicht ersetzt die andere. Zusammen entsteht ein demand-driven Gedächtnis:
-der Agent bekommt genau dann etwas, wenn er danach sucht — nicht bulk-geladen bei
-jeder Session.
+No layer replaces the other. Together they form a demand-driven memory: the
+agent gets exactly what it's looking for, exactly when it looks — not bulk-loaded
+every session.
 
 ---
 
-## Die Skills
+## The skills
 
-| Skill | Wann |
+| Skill | When |
 |-------|------|
-| `/xp-index` | Einmalig pro Repo — legt `.xp/db.jsonl` an (falls nötig) und indiziert die Codebasis in einem schnellen ersten Durchgang (ein Kandidat pro Datei) |
-| `/xp-update` | Nach jeder Session — schreibt neues Wissen aus der aktuellen Arbeit ein |
+| `/xp-index` | Once per repo — creates `.xp/db.jsonl` (if needed) and indexes the codebase in a fast first pass (one candidate per file) |
+| `/xp-update` | After every session — writes new knowledge from the current work |
 
 ## Installation
 
-**Als Plugin (empfohlen):**
+**As a plugin (recommended):**
 
 ```
 /plugin marketplace add opahimmel/architecture-skills
 /plugin install xp-system@architecture-skills
 ```
 
-**Manuell** (falls kein Plugin-Marketplace verfügbar ist):
+**Manually** (if no plugin marketplace is available):
 
 ```bash
 cp -r xp-system/skills/xp-index  ~/.claude/skills/
 cp -r xp-system/skills/xp-update ~/.claude/skills/
 ```
 
-In beiden Fällen zusätzlich, einmalig, das globale CLAUDE.md-Protokoll einbinden —
-ohne diese Instruktion weiß der Agent nicht, *dass* die Datenbank existiert und
-*wann* er sie konsultieren soll (Schicht 3, siehe oben):
+Either way, also add the global CLAUDE.md protocol once — without this
+instruction the agent doesn't know *that* the database exists and *when* to
+consult it (layer 3, see above):
 
 ```bash
 cat CLAUDE_global_template.md >> ~/.claude/CLAUDE.md
 ```
 
-Danach im Projekt-Root `/xp-index` ausführen, um `.xp/db.jsonl` anzulegen und die
-Codebasis initial zu befüllen. Nach jeder Session: `/xp-update`.
+Then run `/xp-index` in the project root to create `.xp/db.jsonl` and do the
+initial codebase pass. After every session: `/xp-update`.
 
-Details zu Datenbankformat und Marker-Konvention: [`xp-system/README.md`](xp-system/README.md).
+Details on the database format and marker convention:
+[`xp-system/README.md`](xp-system/README.md).
 
 ---
 
-## Der Mehrwert: Benchmark
+## The payoff: benchmark
 
-Behauptungen über Agent-Verhalten sind billig. Deshalb liegt in [`benchmark/`](benchmark)
-ein A/B-Test: derselbe Task, derselbe Agent, derselbe Commit — einmal mit
-Environment-Engineering-Schicht (XP-DB + Navigationsprotokoll), einmal ohne
-("bare"). Gemessen an einer realen externen Codebasis, 6 Tasks, mehrere Wiederholungen.
+Claims about agent behavior are cheap. That's why [`benchmark/`](benchmark)
+contains an A/B test: same task, same agent, same commit — once with the
+environment-engineering layer (XP-DB + navigation protocol), once without
+("bare"). Measured against a real external codebase, 6 tasks, multiple repeats.
 
-### Ergebnis (30 bare-Läufe vs. 24 engineered-Läufe)
+### Result (30 bare runs vs. 24 engineered runs)
 
-| Arm | n | ok | Kosten ($, ±sd) | Turns (±sd) | Tools | Reads |
+| Arm | n | ok | Cost ($, ±sd) | Turns (±sd) | Tools | Reads |
 |-----|---|----|----|----|----|----|
 | bare | 30 | 26/30 | 0.712 ± 0.402 | 15.5 ± 9.5 | 14.5 | 4.7 |
 | engineered | 24 | 24/24 | 0.734 ± 0.354 | 15.1 ± 8.7 | 14.1 | 3.7 |
 
-Vorteil ggü. bare: **Reads −22 %**, Turns −3 %, Tools −3 %, Kosten +3 % (die Streuung
-ist größer als der Unterschied — bei diesem Sample-Umfang ein Wash).
+Advantage over bare: **Reads −22%**, Turns −3%, Tools −3%, Cost +3% (the spread
+is larger than the difference — a wash at this sample size).
 
-**Was zählt, ist nicht der Cost-Delta — es ist die Completion-Rate.** `bare`
-scheitert in 4 von 30 Läufen (Budget aufgebraucht, falscher Pfad, aufgegeben).
-`engineered` scheitert in keinem einzigen der 24 Läufe. Der Agent verirrt sich
-seltener, weil er beim ersten Grep in `.xp/db.jsonl` bereits die Antwort findet
-statt sie über zusätzliche Tool-Calls neu zu erschließen — sichtbar an den 22 %
-weniger `Read`-Aufrufen.
+**What matters isn't the cost delta — it's the completion rate.** `bare` fails
+in 4 of 30 runs (ran out of budget, wrong path, gave up). `engineered` fails in
+none of the 24 runs. The agent gets lost less often, because the first grep in
+`.xp/db.jsonl` already returns the answer instead of re-deriving it through
+extra tool calls — visible in the 22% fewer `Read` calls.
 
-Reproduzieren / erweitern:
+Reproduce / extend:
 
 ```bash
 ./benchmark/run-benchmark.sh <reps> main       # bare vs. engineered
-./benchmark/run-benchmark.sh <reps> ablation   # isoliert einzelne Komponenten
-python3 benchmark/analyze.py                   # Auswertung aller Logs unter benchmark/logs/
+./benchmark/run-benchmark.sh <reps> ablation   # isolates individual components
+python3 benchmark/analyze.py                   # analysis of all logs under benchmark/logs/
 ```
 
-Die `ablation`-Phase existiert im Script, wurde für dieses Sample aber noch nicht
-gefahren — sie würde ausweisen, wie viel vom Effekt allein auf die XP-Datenbank
-entfällt. Rohdaten aller bisherigen Läufe liegen unter `benchmark/logs/`.
+The `ablation` phase exists in the script but hasn't been run for this sample
+yet — it would show how much of the effect is attributable to the XP database
+alone. Raw data from all runs so far lives under `benchmark/logs/`.
 
 ---
 
-## Voraussetzungen
+## Requirements
 
-[Claude Code](https://code.claude.com) mit Plugin-Support (`/plugin`-Kommandos).
+[Claude Code](https://code.claude.com) with plugin support (`/plugin` commands).
 
-## Mitwirken
+## Contributing
 
-Issues und Pull Requests sind willkommen — besonders zusätzliche Benchmark-Läufe
-(auch gegen andere Codebasen) oder die noch offene `ablation`-Phase.
+Issues and pull requests are welcome — especially additional benchmark runs
+(including against other codebases) or the still-open `ablation` phase.
 
-## Lizenz
+## License
 
 [MIT](LICENSE)
