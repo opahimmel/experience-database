@@ -1,97 +1,49 @@
-# CLAUDE.md Setup for the XP Database
+# Global CLAUDE.md protocol
 
-What a CLAUDE.md (global or per-project)
-needs to contain so an agent actually uses `.xp/db.jsonl` instead of ignoring it.
+Without this section in `~/.claude/CLAUDE.md` the agent does not know *that* the databases exist and *when* to use them. Append it once:
 
-## Required elements
-
-**1. Precondition**
-Only active if `.xp/db.jsonl` exists at the repo root. No reference otherwise —
-an agent looking for a file that doesn't exist burns a tool call for nothing.
-
-**2. Keyword lookup before the first file read**
+```bash
+sed -n '/^<!-- begin -->$/,/^<!-- end -->$/p' CLAUDE_file_template.md | sed '1d;$d' >> ~/.claude/CLAUDE.md
 ```
-grep -i '"<keyword>"' .xp/db.jsonl
-```
-The quotes around the keyword are required — they force the match onto the
-`keywords` array instead of `id` or `note`. Without them, `write` matches any
-note containing the word "write", not just entries that carry it as a keyword.
 
-**3. Keyword source**
-In this order, first available wins: function/variable name from the request →
-error-message string → domain term from the task. If the user describes a
-problem instead of naming a code term: derive 2-3 candidate keywords first,
-then grep.
-
-**4. Hit count drives the behavior**
-- 0 hits → move to the fallback chain (step 5)
-- 1-3 hits → homonym check: does the keyword actually match the current
-  meaning (e.g. "write" as an IPC call vs. "write" as a logfile)? On a real
-  hit, act immediately — no further lookup.
-- >3 hits → refine the keyword (more specific term instead of a domain word),
-  don't read every hit.
-
-**5. Fallback chain when the DB has no hit**
-Marker in code (`@xp:domain:slug` as a comment) → `grep "domain:slug" .xp/db.jsonl`.
-Still no hit → read the file directly from context.
-
-**6. Feedback loop**
-New non-obvious knowledge surfaced during the session → call `/xp-update`
-before the session ends. Expensive paths shouldn't stay expensive.
-
-## Optional: project-specific fallback instead of @xp markers
-
-Projects with their own tagging convention (e.g. `@domain:<area>` instead of
-`@xp:slug`) can replace step 5 with that convention — the point is having
-*some* targeted file-finding step before the agent greps the whole source tree.
-
-
-## Optional: paired with boundary checks
-
-Separate from the XP lookup requirement, but often in the same CLAUDE.md:
-before writing to a file, `grep "@boundary\|@invariant" <target-file>` to
-check what constraints apply. That's a write-time check, not an XP lookup —
-don't conflate the two.
-
-## Principle
-
-These rules apply when writing into a new file or response — not as a
-checklist run in full on every lookup. A single "does this already exist"
-question needs one hit, not a full chain verification.
-
-## Example: a project-level Navigation section
-
-```markdown
+<!-- begin -->
 ## Navigation
 
-Before every lookup: check whether the answer is "already exists".
-If so — say that immediately, show how to use it. No further code dive.
+If `.xp/db.jsonl` exists in the current repo root:
 
 **Step 1 — XP database**
+`python3 ~/.claude/tools/xp.py search <word> [--full]` searches IDs, keywords and text of XP and to-dos and transliterates umlauts. `xp.py map [domain]` gives the overview. On a hit: act immediately, no further lookup.
 
-Keyword source (in this order, first available wins):
-1. Function/variable name from the user request
-2. Error-message string, if present
-3. Domain term from the task (fallback)
+If the user names a concrete word → search it directly. If the user describes a problem without a code term → derive 2-3 candidate words first, then search.
 
-`grep -i "<keyword>" .xp/db.jsonl`
+**Step 2 — only if step 1 has no hit**
+If `@xp:<id>` appears in the source: `xp.py search <id>`.
 
-- **No hit** → move to step 2
-- **1-3 hits** → check whether a hit answers the *current* question (not just
-  a keyword match — homonym check, e.g. "write" as an IPC call vs. "write" as
-  a logfile). If yes: act immediately, no further lookup.
-- **>3 hits** → refine the keyword (more specific function name instead of a
-  domain term) and repeat the grep, instead of reading every hit.
+**Step 3 — only if step 2 has no hit**
+Read file names from context and open the file.
 
-**Step 2 — only if step 1 gives no matching hit**
+**Before you write code into a file**: `grep "@boundary\|@invariant" <file>` — which constraints apply.
 
-`grep -rl "@domain:<area>" src/` to find the responsible file.
+Principles apply while writing — not as a checklist while reading. If the task is "check whether X exists", one hit is enough.
 
-**Step 3 — only if step 2 gives no hit**
+New non-obvious knowledge surfaced → run `/xp-update`.
 
-Read the filename directly from context and open the file.
+### To-dos
 
-**Feedback loop (after step 2 or 3):**
-If this surfaced something not already in step 1 → add an entry to
-`.xp/db.jsonl` before the session ends. Expensive paths shouldn't stay expensive.
-```
+If `.xp/todo.jsonl` exists in the current repo root:
+
+**Before every new task**: `xp.py search --todo <word>` — is it already running? Do not create it twice.
+
+**Show open tasks**: `xp.py open`. No full read of the file.
+
+**Change or close a task**: never edit the line by hand — run `/todo-update`.
+
+New task noticed (the user names it, or it comes up while working) → run `/todo-update`, do not silently forget it.
+<!-- end -->
+
+## Why this shape
+
+- **Act on the first hit.** The search returns the one line that already holds the answer; reading on costs context and changes nothing.
+- **Search before reading files.** In the benchmark, the engineered arm made 22 % fewer `Read` calls.
+- **Constraints are read at write time.** `@boundary` and `@invariant` sit in the code at the spot they protect; a grep on the target file shows them before the edit, not as a project-wide checklist.
+- **The write path is the tool.** `xp.py` rejects over-long notes, appended text, dead links and typos in statuses; the hook reports anything written around it.

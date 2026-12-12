@@ -1,99 +1,75 @@
-# XP-System for AI Agents
+# Environment Engineering for AI coding agents
 
-An agent re-reads the same codebase over and over. Every session starts from zero:
-which relationships hold, which traps exist, where to begin — all re-derived, even
-though it was already understood last week.
+Every session an agent starts from zero: which relationships hold, which traps exist,
+where to begin. You can keep explaining it — or build the **environment in which a fresh
+agent decides correctly without you**.
 
-The XP-System makes that knowledge **greppable**. An agent searches its task
-keyword in `.xp/db.jsonl` and gets back only the relevant line — not the whole
-file, not the whole codebase. Understanding becomes persistent instead of being
-re-bought every session.
+This repo is that environment as a Claude Code plugin: one stdlib-only tool (`xp.py`),
+five skills, a hook, and a CLAUDE.md protocol. Two principles run through all of it:
+
+- **Measure before you build.** Usage comes from session logs, results from a benchmark, not from impressions.
+- **The checker is never the checked.** The agent writes through a tool that rejects bad entries; a hook reports anything written around it.
 
 ---
 
-## How it works
+## The layers
 
-**Layer 1 — Database** (`.xp/db.jsonl` at the repo root)
-One line per insight, grep-compatible:
+| Layer | Role | Tool |
+|---|---|---|
+| Global `~/.claude/CLAUDE.md` | how the agent navigates, when it looks things up | [`CLAUDE_file_template.md`](CLAUDE_file_template.md) |
+| Project `CLAUDE.md` | what the project is, what must never happen, how to check | `/update-claude-file` (≤ 40 lines) |
+| `.xp/db.jsonl` | what holds and why: traps, decisions, refuted ideas | `xp.py`, `/xp-index`, `/xp-update` |
+| `.xp/todo.jsonl` | what is open | `xp.py`, `/todo-index`, `/todo-update` |
+| `@xp` / `@boundary` / `@invariant` in code | bridge from code to knowledge, constraints at the spot | convention in `/xp-update` |
+| Check command | the agent verifies its own change | `xp.py check`, one self-check per project |
+
+No layer replaces another. CLAUDE.md is the lean entry point; knowledge lives in the
+database and is fetched on demand — the agent greps its task keyword and gets back only
+the relevant line, not the whole file, not the whole codebase.
 
 ```json
-{"id": "auth:token-refresh", "keywords": ["token", "refresh", "auth", "session"], "note": "Check TokenStore first, not AuthService — the store holds the actual state.", "files": ["src/auth.ts"], "file_hash": "abc123", "updated": "2026-06-11"}
+{"id": "auth:token-refresh", "keywords": ["token", "refresh", "session"], "note": "Check TokenStore first, not AuthService — the store holds the actual state.", "files": ["src/auth.ts"], "updated": "2026-06-11"}
 ```
-
-**Layer 2 — Markers in code** (`@xp:domain:slug`)
-Directly above the relevant symbol. When an agent greps for the symbol name, it
-sees the marker and knows: there's an entry for this.
-
-**Layer 3 — CLAUDE.md protocol**
-Without an instruction that tells the agent *that* the database exists and *when*
-to consult it, layers 1+2 are dead infrastructure. The protocol belongs in both
-the global and the project `CLAUDE.md` — see
-[`CLAUDE_file_template.md`](CLAUDE_file_template.md).
-
-Keep CLAUDE.md itself lean — it's an initial orientation, not a knowledge store.
-The accumulated knowledge lives in the XP database; CLAUDE.md's job is precise
-per-session onboarding: this is the project, these are the principles, and
-here's where to find what's already known.
-
-No layer replaces the other. Together they form a demand-driven memory: the
-agent gets exactly what it's looking for, exactly when it looks — not bulk-loaded
-every session.
-
----
 
 ## Why not a codebase graph tool?
 
-Tools like Codegraph, Beads, or other "Context Architecture" / "Codified Context"
-approaches model *structure* — call graphs, dependency trees, symbol relationships.
-That's useful, and orthogonal to what the XP-System does.
-
-The XP-System doesn't map structure — it stores **judgment calls that structure
-can't express**: "check TokenStore first, not AuthService — the store holds the
-actual state" is not a graph edge, it's an insight someone paid for once by
-getting it wrong. A dependency graph tells you `AuthService` imports `TokenStore`;
-it won't tell you which one to trust. That's the gap layer 1 + layer 2 fill, and
-why lookup is a flat, greppable keyword search instead of a graph traversal — the
-agent doesn't need to walk relationships, it needs the one line that already
-contains the answer.
+Graph tools model *structure* — call graphs, dependency trees. That is useful and
+orthogonal. The XP database stores **judgment calls that structure can't express**:
+"check TokenStore first, not AuthService" is not a graph edge, it is an insight someone
+paid for once by getting it wrong. A dependency graph tells you `AuthService` imports
+`TokenStore`; it won't tell you which one to trust.
 
 ---
 
-## The skills
-
-| Skill | When |
-|-------|------|
-| `/xp-index` | Once per repo — creates `.xp/db.jsonl` (if needed) and indexes the codebase in a fast first pass (one candidate per file) |
-| `/xp-update` | After every session — writes new knowledge from the current work |
-
 ## Installation
-
-**As a plugin (recommended):**
 
 ```
 /plugin marketplace add opahimmel/experience-database
 /plugin install xp-system@experience-database
 ```
 
-**Manually** (if no plugin marketplace is available):
+The plugin links `xp.py` to `~/.claude/tools/xp.py` at session start (it never replaces
+a real file there) and runs its hook after every edit. Then add the protocol once:
 
 ```bash
-cp -r xp-system/skills/xp-index  ~/.claude/skills/
-cp -r xp-system/skills/xp-update ~/.claude/skills/
+sed -n '/^<!-- begin -->$/,/^<!-- end -->$/p' CLAUDE_file_template.md | sed '1d;$d' >> ~/.claude/CLAUDE.md
 ```
 
-Either way, also add the global CLAUDE.md protocol once — without this
-instruction the agent doesn't know *that* the database exists and *when* to
-consult it (layer 3, see above):
+In a project: `/xp-index` (and `/todo-index` if you want to-dos). After a session: `/xp-update`.
 
-```bash
-cat CLAUDE_file_template.md >> ~/.claude/CLAUDE.md
-```
+**Manual install** (or to hack on it): clone the repo and symlink
+`xp-system/bin/xp.py` to `~/.claude/tools/xp.py` and each folder in `xp-system/skills/`
+into `~/.claude/skills/`. Add the `PostToolUse` hook from
+[`xp-system/hooks/hooks.json`](xp-system/hooks/hooks.json) to `~/.claude/settings.json`.
 
-Then run `/xp-index` in the project root to create `.xp/db.jsonl` and do the
-initial codebase pass. After every session: `/xp-update`.
-
-Details on the database format and marker convention:
+Check the tool: `python3 ~/.claude/tools/xp.py --selftest`. Details on format and markers:
 [`xp-system/README.md`](xp-system/README.md).
+
+## When it pays
+
+Not every project needs every layer. A small project needs a ~15-line CLAUDE.md with a
+check command. The XP database pays from about the fifth session, or the first time you
+think "we had this already".
 
 ---
 

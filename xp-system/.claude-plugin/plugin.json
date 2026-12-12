@@ -1,12 +1,19 @@
 {
   "name": "xp-system",
-  "description": "Greppable knowledge database that persists what an AI agent has already understood about a codebase across sessions",
-  "version": "1.0.0",
+  "description": "Greppable knowledge and to-do database for AI coding agents: insights, tasks and code markers that persist across sessions, a validating write path and a hook against hand edits",
+  "version": "2.0.0",
   "author": {
     "name": "opahimmel"
   },
   "homepage": "https://github.com/opahimmel/experience-database",
   "repository": "https://github.com/opahimmel/experience-database",
   "license": "MIT",
-  "keywords": ["xp", "knowledge-base", "codebase-navigation", "agent-memory", "jsonl"]
+  "keywords": [
+    "xp",
+    "knowledge-base",
+    "todo",
+    "codebase-navigation",
+    "agent-memory",
+    "jsonl"
+  ]
 }

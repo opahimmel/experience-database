@@ -3,15 +3,21 @@
   "owner": {
     "name": "opahimmel"
   },
-  "description": "The XP-System: a greppable, persistent knowledge database for AI coding agents",
+  "description": "The XP-System: greppable, persistent knowledge and to-do database for AI coding agents",
   "plugins": [
     {
       "name": "xp-system",
       "source": "./xp-system",
-      "description": "Adds /xp-index and /xp-update — build and maintain a greppable .xp/db.jsonl knowledge database so agents stop re-deriving what they already understood last session",
-      "version": "1.0.0",
+      "description": "Adds /xp-index, /xp-update, /todo-index, /todo-update, and /update-claude-file, plus xp.py (validating write path and search for .xp/db.jsonl and .xp/todo.jsonl) and a hook that flags hand edits. Agents stop re-deriving what they already understood last session",
+      "version": "2.0.0",
       "license": "MIT",
-      "keywords": ["xp", "knowledge-base", "codebase-navigation", "agent-memory"],
+      "keywords": [
+        "xp",
+        "knowledge-base",
+        "todo",
+        "codebase-navigation",
+        "agent-memory"
+      ],
       "category": "productivity"
     }
   ]

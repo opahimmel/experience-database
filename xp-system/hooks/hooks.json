@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "T=\"$HOME/.claude/tools/xp.py\"; mkdir -p \"$HOME/.claude/tools\"; if [ ! -e \"$T\" ] || [ -L \"$T\" ]; then ln -sfn \"${CLAUDE_PLUGIN_ROOT}/bin/xp.py\" \"$T\"; fi"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/xp.py\" hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

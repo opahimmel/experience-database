@@ -1,41 +1,33 @@
 ---
 name: xp-index
-description: Sets up the XP database (.xp/db.jsonl) and indexes the entire codebase in a fast first pass — one candidate entry per file, for immediately visible value. Use it with /xp-index, or when a repo has no .xp/db.jsonl yet, or when a fresh codebase needs to be fully onboarded into the XP system.
+description: Sets up the XP database (.xp/db.jsonl) and indexes the whole codebase in a fast first pass — one candidate entry per file, for immediately visible value. Use with /xp-index, when a repo has no .xp/db.jsonl yet, or when a fresh codebase should be fully taken into the XP system.
 ---
 
 # xp-index
 
-Replaces `xp-setup` + `xp-scan` as a single pass: set up the infrastructure, then
-immediately go for broad coverage instead of deep single-file analysis. Goal of
-pass 1: every file has an entry before time flows into depth.
+Set up the infrastructure, then go wide instead of deep. Goal of pass 1: every file has an entry before time goes into detail.
 
-## Check the precondition
+## Check the prerequisite
 
 ```bash
 ls .xp/db.jsonl 2>/dev/null
 ```
 
-Already exists → proceed to pass 1 (append/update instead of creating new).
-Doesn't exist → set up first.
+Exists → go to pass 1 (add/update instead of creating). Does not exist → setup first.
 
-## Setup (one-time)
+## Setup (once)
 
 ```bash
-mkdir -p .xp
+mkdir -p .xp && touch .xp/db.jsonl
 ```
 
-Create an empty `db.jsonl`. No example entry.
-
-If `CLAUDE.md` exists at the repo root, append the following section (otherwise
-create it):
+Empty `db.jsonl`, no example entry. If `~/.claude/CLAUDE.md` has no `## Navigation` section yet (`grep -q "## Navigation" ~/.claude/CLAUDE.md`), append the protocol from `CLAUDE_file_template.md` in this repo, or at least:
 
 ```markdown
-## XP Database
+## Navigation
 
-If `.xp/db.jsonl` exists:
-
-- Before the first file lookup: `grep -i "<task-keyword>" .xp/db.jsonl`
-- Read the entry and treat it as established knowledge — don't re-derive it
+If `.xp/db.jsonl` exists in the repo root: `python3 ~/.claude/tools/xp.py search <word> [--full]` first. On a hit: act, no further lookup. `@xp:<id>` in code → `xp.py search <id>`.
+Before writing code into a file: `grep "@boundary\|@invariant" <file>`.
 ```
 
 ## Pass 1 — breadth before depth
@@ -48,66 +40,53 @@ find . -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.py" 
   | sort
 ```
 
-Load existing entries: `cat .xp/db.jsonl 2>/dev/null` — skip files whose
-`file_hash` is unchanged.
+Existing entries: `python3 ~/.claude/tools/xp.py map --all`. Skip a file if its last commit (`git log -1 --format=%cs -- <file>`) is not newer than the `updated` of its entry.
 
 ### 2. Derive domains
 
-Group by directory structure, one domain prefix per group (`auth`, `ui`, `api`,
-`store`, `util` …). Flat structure → use the filename as the domain. Don't force
-a scheme — adapt to the project's structure.
+Group by directory structure, one domain prefix per group (`auth`, `ui`, `api`, `store`, `util` …). Flat structure → file name as domain. Fit the project, do not force a schema.
 
 ### 3. Exactly one candidate per file
 
-No symbol sweep per file. For each file: pick the **one** element with the
-greatest semantic weight (the main export, the central class/function, the core
-data structure) and write one entry for it. Everything else in the file is left
-for a later, deeper pass.
+No symbol sweep per file. For each file pick the **one** element with the most semantic weight (main export, central class/function, core data structure) and write one entry for it. Everything else waits for a later, deeper pass.
 
-**Skip a file (no entry) if:**
-- it's a test file, generated code, or a pure re-export
-- the file has no standalone semantic weight (e.g. only type aliases, a barrel file)
+**Skip the file (no entry) if:** test file, generated code, pure re-exports, or no standalone semantic weight (only type aliases, barrel file).
 
 ### 4. Entry format
 
 ```json
-{"id": "domain:slug", "keywords": ["natural-language", "search", "terms"], "note": "Semantic role. Connections + why. Traps or implicit contracts.", "files": ["src/relevant.ts"], "file_hash": "abc123", "updated": "YYYY-MM-DD"}
+{"id": "domain:slug", "keywords": ["natural", "search", "terms"], "note": "Semantic role. Connections and why. Traps or implicit contracts.", "files": ["src/relevant.ts"]}
 ```
 
-The note answers in one or two sentences: what it semantically is, what it's
-connected to, what isn't in the code (traps, implicit contracts).
+The note answers in one or two sentences: what it is semantically, what it connects to, what the code does not say (traps, implicit contracts).
 
-`keywords` — **this is the only search surface**. Lookup relies exclusively on
-this field. Anything missing here is never found. Write keywords from both
-directions: how someone would describe the symptom or the task — AND how the
-code names it. The user knows one, the agent knows the other. Both belong in
-the same array. Goal: a search for `"ordering"` hits the entry
-`sequencer:resolve-chain`, a search for `"renderImageSequences"` hits the same
-entry. At least 3, at most 8 keywords per entry.
+`keywords` are the main search surface. Write them from both directions: how someone experiences the symptom or describes the task, AND how the code names it. The user knows one, the agent the other. Goal: a search for `"order"` hits `sequencer:resolve-chain`, and so does a search for `"renderImageSequences"`. 3 to 8 keywords, lowercase.
 
-File hash: `git hash-object <file>`
+Write only through the tool; it checks the rules and sets `updated` (core sentence first, at most 600 characters; several lines: `-` and JSON lines on stdin):
+
+```bash
+python3 ~/.claude/tools/xp.py xp '<JSON>'
+```
 
 ### 5. Order
 
-Go domain by domain. Within a domain: file by file, one entry, move on — don't
-pause for completeness within a single file.
+Domain by domain. Within a domain: file by file, one entry, move on.
 
-### 6. Completion report
+### 6. Final report
 
 ```
-XP-Index pass 1 complete
-──────────────────────────────
-Files scanned:    142
-New entries:       98
-Updated entries:    6
-Skipped:           38
+XP index pass 1 done
+────────────────────
+Files scanned:   142
+Entries new:      98
+Entries updated:   6
+Skipped:          38
 
 Domains: auth (12), ui (34), api (21), store (18), util (13)
 ```
 
-List all new entries compactly — id + first half of the note.
+Then list all new entries compactly: id plus the first half of the note.
 
-## After this
+## After that
 
-Further symbols per file (pass 2, depth) or individual knowledge infusions run
-through `/xp-update` — not part of this skill.
+More symbols per file (pass 2, depth) or single insights go through `/xp-update`.

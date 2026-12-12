@@ -1,69 +1,93 @@
 # XP-System
 
 Agents re-read the same codebase over and over — which relationships hold, which
-traps exist, where to begin. The XP-System makes non-obvious insights greppable,
-so an agent can look things up on demand instead of loading everything.
+traps exist, where to begin. The XP-System makes non-obvious insights and open
+tasks greppable, so an agent looks things up on demand instead of loading everything.
 
-## How it works
+## Layers
 
-**Layer 1 — Database** (`.xp/db.jsonl` at the repo root)
-One line per insight, grep-compatible. The agent greps its task keyword and gets
-back only the relevant lines — not the whole file.
-
-**Layer 2 — Markers in code** (`@xp:slug`)
-Directly above the relevant block. When an agent reads the code, it sees the
-marker and knows: there's an entry for this. A second discovery route, starting
-from the code.
+| Layer | Where | What |
+|---|---|---|
+| Database | `.xp/db.jsonl` | One line per insight, found by keyword |
+| To-dos | `.xp/todo.jsonl` | One line per task, optionally linked to an insight |
+| Markers | `@xp:<id>` in code | Points from a code block to its entry |
+| Write path | `bin/xp.py` | The only way to write `.xp/`: validates every line |
+| Hook | `hooks/hooks.json` | Flags hand edits to `.xp/` after every tool call |
 
 ## Installation
-
-### 1. Install the skills
-
-**As a plugin (recommended):**
 
 ```
 /plugin marketplace add opahimmel/experience-database
 /plugin install xp-system@experience-database
 ```
 
-**Manually:** copy both folders to `~/.claude/skills/`:
+On session start the plugin links `~/.claude/tools/xp.py` to its own copy,
+unless a real file already sits there. Skills and docs call it by that path.
 
-```
-skills/xp-index/  →  ~/.claude/skills/xp-index/
-skills/xp-update/ →  ~/.claude/skills/xp-update/
-```
+Then add the navigation section to `~/.claude/CLAUDE.md`: without it, agents
+don't know the database exists. `/xp-index` writes a starter section; the full
+protocol is in [`../CLAUDE_file_template.md`](../CLAUDE_file_template.md).
 
-### 2. Extend the global CLAUDE.md
+## Skills
 
-Without a Navigation/XP section in `~/.claude/CLAUDE.md`, agents don't know
-the database exists or how to use it. `/xp-index` writes a minimal starter
-section automatically on first run — for the full spec (quoted keyword
-lookups, hit-count handling, fallback chain, feedback loop, an example
-project-level section to adapt) see
-[`../CLAUDE_file_template.md`](../CLAUDE_file_template.md).
+| Skill | When |
+|---|---|
+| `/xp-index` | Once per repo: creates `.xp/db.jsonl`, indexes the codebase in a fast first pass |
+| `/xp-update` | End of session: writes new insights, places markers |
+| `/todo-index` | Once per repo: creates `.xp/todo.jsonl` |
+| `/todo-update` | A task appears, starts or ends |
+| `/update-claude-file` | Rewrites a project's CLAUDE.md, short and precise |
 
-## Usage
+## Commands
 
-| Command | When |
-|---------|------|
-| `/xp-index` | Once per repo — creates `.xp/db.jsonl` and the project CLAUDE.md section, then indexes the codebase in a fast first pass |
-| `/xp-update` | After every session — writes new insights directly, then shows what was entered |
+`python3 ~/.claude/tools/xp.py <command>`
 
-## Database format
+| Command | Does |
+|---|---|
+| `xp '<json>'` / `todo '<json>'` | Write or update one entry (`-` reads stdin) |
+| `status <id> <status> [--text T] [--by ID] [--date YYYY-MM-DD]` | Change a to-do's status |
+| `delete <id> [--into TARGET] [--xp\|--todo]` | Delete, or merge an insight into another (old ID becomes `alt`) |
+| `search <words> [--full] [--xp\|--todo]` | Search IDs, keywords and text; umlauts folded |
+| `map [domain] [--all]` | Overview by domain |
+| `open [--all]` | Open to-dos, `in_progress` first |
+| `check [--changed]` | Validate both files and all `@xp` markers |
+| `hook` | PostToolUse entry point |
+| `--selftest` | Runs the built-in tests |
+
+German aliases work too: `such`, `karte`, `offen`, `pruefe`, `loesch`,
+`--voll`, `--alle`, `--nach`, `--durch`, `--datum`, `--geaendert`, `--selbsttest`.
+
+## Format
 
 ```json
-{"id": "auth:token-refresh", "note": "Check TokenStore first, not AuthService — the store holds the actual state.", "files": ["src/auth.ts"], "file_hash": "abc123", "updated": "2026-06-11"}
+{"id": "auth:token-refresh", "keywords": ["token", "refresh", "auth state"], "note": "Check TokenStore first, not AuthService: the store holds the actual state.", "files": ["src/auth.ts"], "updated": "2026-06-11"}
+{"id": "auth:expiry-test", "status": "pending", "task": "Expired tokens are not tested. Done when: a test fails on a stale token.", "keywords": ["token", "expiry", "test"], "xp_ref": "auth:token-refresh", "created": "2026-06-11", "done": null}
 ```
 
-`id` is namespaced: `domain:slug`. `files` and `file_hash` anchor the entry to the code.
+IDs are namespaced `domain:slug`, 3 to 8 keywords. `xp.py` rejects what does not hold:
+text that starts with a date or stamp word (`MEASURED`, `STATUS` …; the date
+belongs in its field), unknown `[[links]]`, a dead `xp_ref`, an unknown status.
 
-## Marker convention
+### Field glossary
+
+Some field and status names are German, so existing databases keep working.
+
+| Name | Kind | Meaning |
+|---|---|---|
+| `alt` | insight field | Former IDs, kept after a merge; markers and links still resolve |
+| `schicht` | to-do field | Layer, for projects that track layers |
+| `ersetzt_durch` | to-do field | ID of the to-do that supersedes this one |
+| `nach-bedarf` | status | "When needed": open, hidden from `open` without `--all` |
+| `ersetzt` | status | Superseded; requires `ersetzt_durch` (`--by`) |
+
+Other statuses: `pending`, `in_progress`, `done`.
+
+## Markers
 
 ```js
 // @xp:auth:token-refresh — refreshToken
 function refreshToken() { ... }
 ```
 
-Marker format: `@xp:<id>` — the `id` is namespaced (`domain:slug`), followed by a
-dash and the symbol name in the comment. Marker `id` and database `id` are
-identical.
+Directly above the block, `@xp:<id>`, a dash, the symbol name. Marker ID and
+database ID are identical. `check` reports markers without an entry.
